@@ -4,6 +4,8 @@ import { ensureWhoopIntegrationForRequest } from "@/lib/whoop/integration";
 import { syncAllWhoopUsers, syncWhoopForUser } from "@/lib/whoop/sync";
 import { processPendingWebhookEvents } from "@/lib/whoop/webhook-processor";
 
+export const maxDuration = 60;
+
 function authorizeCron(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
   if (!secret) return false;

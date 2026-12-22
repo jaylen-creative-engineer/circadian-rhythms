@@ -118,4 +118,29 @@ if (missing > 0) {
   process.exit(1);
 }
 
+const requiredSleepColumns = [
+  "recovery_score",
+  "sleep_debt_millis",
+  "sleep_need_baseline_millis",
+];
+
+console.log("\nSleep record columns:");
+let missingColumns = 0;
+for (const column of requiredSleepColumns) {
+  const { error } = await supabase.from("sleep_records").select(column).limit(1);
+  if (error) {
+    console.error(`✗ sleep_records.${column} — ${error.message}`);
+    missingColumns++;
+  } else {
+    console.log(`✓ sleep_records.${column}`);
+  }
+}
+
+if (missingColumns > 0) {
+  console.log(
+    "\nApply supabase/migrations/20261222213009_add_sleep_recovery_columns.sql"
+  );
+  process.exit(1);
+}
+
 console.log("\nSupabase connection looks good.");

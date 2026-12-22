@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { processPendingWebhookEvents } from "@/lib/whoop/webhook-processor";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 function authorizeCron(request: Request): boolean {
   const secret = process.env.CRON_SECRET;

@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import {
   enqueueWhoopWebhookEvent,
   processWhoopWebhookEvent,
@@ -10,6 +11,7 @@ import {
 } from "@/lib/whoop/webhook";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 /**
  * WHOOP webhook endpoint.
@@ -52,9 +54,14 @@ export async function POST(request: Request) {
     return new Response(null, { status: 200 });
   }
 
-  // Async handoff: respond immediately, process after WHOOP receives 2XX.
-  void processWhoopWebhookEvent(event).catch((err) => {
-    console.error(`WHOOP webhook processing failed (${event.trace_id}):`, err);
+  // Return 2XX quickly, then keep the serverless invocation alive until
+  // sleep/recovery fetch, token refresh, and prediction save finish.
+  after(async () => {
+    try {
+      await processWhoopWebhookEvent(event);
+    } catch (err) {
+      console.error(`WHOOP webhook processing failed (${event.trace_id}):`, err);
+    }
   });
 
   return new Response(null, { status: 200 });

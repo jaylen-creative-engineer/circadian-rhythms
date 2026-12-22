@@ -176,19 +176,39 @@ export async function processWhoopWebhookEvent(
     return { traceId, status: "processed" };
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown webhook processing error";
+    if (message.includes("WHOOP API error 404")) {
+      await markEventStatus(traceId, "skipped", message);
+      return { traceId, status: "skipped", message };
+    }
     await markEventStatus(traceId, "failed", message);
     return { traceId, status: "failed", message };
   }
 }
 
+async function reclaimStaleProcessingEvents(): Promise<void> {
+  const supabase = createServiceClient();
+  const staleBefore = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  await supabase
+    .from("webhook_events")
+    .update({
+      status: "pending",
+      error_message: "Requeued stale processing event",
+      processed_at: null,
+    })
+    .eq("status", "processing")
+    .lt("received_at", staleBefore);
+}
+
 /** Reconcile pending/failed webhook events (cron fallback). */
 export async function processPendingWebhookEvents(limit = 25): Promise<WebhookProcessResult[]> {
+  await reclaimStaleProcessingEvents();
+
   const supabase = createServiceClient();
   const { data: events } = await supabase
     .from("webhook_events")
     .select("payload")
     .in("status", ["pending", "failed"])
-    .order("received_at", { ascending: true })
+    .order("received_at", { ascending: false })
     .limit(limit);
 
   if (!events?.length) return [];

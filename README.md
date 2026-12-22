@@ -17,7 +17,9 @@ cp .env.example .env.local
 
 # Apply schema in Supabase SQL editor:
 # supabase/migrations/001_initial_schema.sql
+# supabase/migrations/002_whoop_webhooks.sql
 # supabase/migrations/002_recovery_sleep_debt.sql
+# supabase/migrations/20261222213009_add_sleep_recovery_columns.sql
 
 npm run dev
 ```

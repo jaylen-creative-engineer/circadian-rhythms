@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "verify:supabase": "node scripts/verify-supabase.mjs",
+    "db:migrate:recovery": "supabase db query --linked --yes --file supabase/migrations/20261222213009_add_sleep_recovery_columns.sql",
     "deploy:vercel": "bash scripts/deploy-vercel.sh"
   },
   "dependencies": {
