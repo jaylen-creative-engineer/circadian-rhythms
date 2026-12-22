@@ -1,4 +1,5 @@
 import { subDays } from "date-fns";
+import { buildPredictionForDate } from "../predictions/service";
 import { createServiceClient } from "../supabase/server";
 import { findWhoopIntegration } from "./integration";
 import { WhoopClient, refreshWhoopToken } from "./client";
@@ -70,7 +71,14 @@ export async function syncWhoopForUser(userId: string): Promise<SyncResult> {
       { onConflict: "whoop_id" }
     );
 
-    if (!error) synced++;
+    if (error) {
+      throw new Error(`Failed to save sleep ${sleep.id}: ${error.message}`);
+    }
+    synced++;
+  }
+
+  if (synced > 0) {
+    await buildPredictionForDate(userId, new Date());
   }
 
   return { synced, userId };
