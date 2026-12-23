@@ -1,5 +1,6 @@
 import { createServiceClient } from "../supabase/server";
 import { buildPredictionForDate } from "../predictions/service";
+import { maybeNotifyWakeUp } from "../wellness/notify";
 import { WhoopClient } from "./client";
 import { resolveAppUserId } from "./integration";
 import { getValidAccessToken } from "./sync";
@@ -38,7 +39,10 @@ async function upsertSleepFromWhoop(
   const client = new WhoopClient(accessToken);
   const sleep = await client.getSleepById(sleepId);
 
-  if (sleep.nap || sleep.score_state !== "SCORED") {
+  const isNap = sleep.nap;
+  const isScored = sleep.score_state === "SCORED";
+
+  if (isNap || !isScored) {
     return false;
   }
 
@@ -51,18 +55,41 @@ async function upsertSleepFromWhoop(
   const record = transformSleepRecord(sleep, recovery, appUserId);
   const supabase = createServiceClient();
 
-  const { error } = await supabase.from("sleep_records").upsert(
-    {
-      ...record,
-      synced_at: new Date().toISOString(),
-    },
-    { onConflict: "whoop_id" }
-  );
+  const { data: upsertedRecord, error } = await supabase
+    .from("sleep_records")
+    .upsert(
+      {
+        ...record,
+        synced_at: new Date().toISOString(),
+      },
+      { onConflict: "whoop_id" }
+    )
+    .select("id")
+    .single();
 
   if (error) throw new Error(error.message);
 
   const wakeDate = new Date(sleep.end);
-  await buildPredictionForDate(appUserId, wakeDate);
+  const prediction = await buildPredictionForDate(appUserId, wakeDate);
+
+  // Send wake-up notification for today's scored, non-nap sleep
+  if (prediction) {
+    const notifyResult = await maybeNotifyWakeUp({
+      userId: appUserId,
+      sleepRecordId: upsertedRecord?.id,
+      wakeTime: wakeDate,
+      isNap,
+      isScored,
+      recoveryScore: record.recovery_score,
+      prediction,
+    });
+
+    if (notifyResult.sent) {
+      console.log(`[webhook-processor] Wake-up notification sent for sleep ${sleepId}`);
+    } else if (notifyResult.skipped_reason && notifyResult.skipped_reason !== "url_not_configured") {
+      console.log(`[webhook-processor] Wake-up notification skipped: ${notifyResult.skipped_reason}`);
+    }
+  }
 
   return true;
 }
@@ -87,7 +114,12 @@ async function refreshRecoveryOnSleep(
   const client = new WhoopClient(accessToken);
 
   if (existing) {
-    const sleep = existing.raw_payload?.sleep as { start?: string; end?: string } | undefined;
+    const sleep = existing.raw_payload?.sleep as {
+      start?: string;
+      end?: string;
+      nap?: boolean;
+      score_state?: string;
+    } | undefined;
     const start = sleep?.start ?? existing.start_time;
     const end = sleep?.end ?? existing.end_time;
 
@@ -97,17 +129,45 @@ async function refreshRecoveryOnSleep(
     const whoopSleep = await client.getSleepById(sleepId);
     const record = transformSleepRecord(whoopSleep, recovery, appUserId);
 
-    const { error } = await supabase.from("sleep_records").upsert(
-      {
-        ...record,
-        synced_at: new Date().toISOString(),
-      },
-      { onConflict: "whoop_id" }
-    );
+    const isNap = whoopSleep.nap;
+    const isScored = whoopSleep.score_state === "SCORED";
+
+    const { data: upsertedRecord, error } = await supabase
+      .from("sleep_records")
+      .upsert(
+        {
+          ...record,
+          synced_at: new Date().toISOString(),
+        },
+        { onConflict: "whoop_id" }
+      )
+      .select("id")
+      .single();
 
     if (error) throw new Error(error.message);
 
-    await buildPredictionForDate(appUserId, new Date(existing.end_time));
+    const wakeDate = new Date(existing.end_time);
+    const prediction = await buildPredictionForDate(appUserId, wakeDate);
+
+    // Send wake-up notification for today's scored, non-nap sleep with fresh recovery
+    if (prediction && !isNap && isScored) {
+      const notifyResult = await maybeNotifyWakeUp({
+        userId: appUserId,
+        sleepRecordId: upsertedRecord?.id,
+        wakeTime: wakeDate,
+        isNap,
+        isScored,
+        recoveryScore: record.recovery_score,
+        prediction,
+      });
+
+      if (notifyResult.sent) {
+        console.log(`[webhook-processor] Wake-up notification sent for recovery on sleep ${sleepId}`);
+      } else if (notifyResult.skipped_reason && notifyResult.skipped_reason !== "url_not_configured") {
+        console.log(`[webhook-processor] Wake-up notification skipped: ${notifyResult.skipped_reason}`);
+      }
+    }
+
     return true;
   }
 
