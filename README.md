@@ -63,6 +63,36 @@ When you wake up or edit a sleep, WHOOP sends `sleep.updated` and `recovery.upda
 | `SUPABASE_SECRET_KEY` | Server writes (sync, webhooks) |
 | `CRON_SECRET` | Protects cron routes (`/api/sync/whoop`, `/api/webhooks/whoop/reconcile`) |
 | `APP_USER_ID` | Optional single-user mode for HUD without login |
+| `WELLNESS_NOTIFY_URL` | Optional: URL to POST wake-up notifications to external wellness assistant |
+| `WELLNESS_NOTIFY_SECRET` | Optional: Bearer token for `Authorization` header on wellness notifications |
+
+## Outbound Wellness Notifications
+
+When `WELLNESS_NOTIFY_URL` is configured, the app forwards wake-up events to an external wellness assistant after processing fresh morning sleep from WHOOP.
+
+**Trigger conditions:**
+- Scored, non-nap sleep with wake time (`sleep.end`) falling on today's date in `America/New_York` timezone
+- At most one notification per user per calendar day (America/New_York)
+- Historical sleep edits, naps, unscored sleeps, and deletions do not trigger notifications
+
+**Request format:**
+- `POST` to `WELLNESS_NOTIFY_URL` with `Content-Type: application/json`
+- `Authorization: Bearer ${WELLNESS_NOTIFY_SECRET}` header (when secret is set)
+- 10-second timeout
+
+**Payload:**
+```json
+{
+  "event": "wake_up",
+  "source": "whoop",
+  "date": "2024-01-15",
+  "wake_time": "2024-01-15T12:30:00.000Z",
+  "recovery_score": 72,
+  "prediction": { ... }
+}
+```
+
+Notification failures are logged but do not break the 200 ACK to WHOOP. Failed notifications may be retried on subsequent webhook events (recovery.updated often follows sleep.updated for the same morning).
 
 ## Deployment
 

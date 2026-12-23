@@ -5,6 +5,7 @@ import {
   computeCircadianPrediction,
   computeHrvBaseline,
 } from "@/lib/circadian/compute";
+import { toNYDateString } from "@/lib/utils/timezone";
 import type { CircadianPrediction, UserCalibration } from "@/lib/types";
 
 export { resolveUserId } from "@/lib/config/user";
@@ -40,7 +41,8 @@ export async function buildPredictionForDate(
   targetDate: Date
 ): Promise<CircadianPrediction | null> {
   const supabase = createServiceClient();
-  const dateStr = format(targetDate, "yyyy-MM-dd");
+  // Use America/New_York timezone for date string to ensure consistency
+  const dateStr = toNYDateString(targetDate);
 
   const { data: cached } = await supabase
     .from("energy_cycles")

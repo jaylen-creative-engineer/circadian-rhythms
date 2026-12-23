@@ -118,3 +118,13 @@ export type DisplayMode =
   | "dip"
   | "melatonin"
   | "compact";
+
+export interface WakeUpNotification {
+  id?: string;
+  user_id: string;
+  date_ny: string;
+  sleep_record_id?: string | null;
+  notified_at: string;
+  response_status?: number | null;
+  response_body?: string | null;
+}

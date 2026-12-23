@@ -8,7 +8,9 @@
     "start": "next start",
     "verify:supabase": "node scripts/verify-supabase.mjs",
     "db:migrate:recovery": "supabase db query --linked --yes --file supabase/migrations/20261222213009_add_sleep_recovery_columns.sql",
-    "deploy:vercel": "bash scripts/deploy-vercel.sh"
+    "deploy:vercel": "bash scripts/deploy-vercel.sh",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.0",
@@ -24,9 +26,11 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "date-fns-tz": "^3.2.0",
     "eslint": "^9",
     "eslint-config-next": "16.2.7",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   }
 }
